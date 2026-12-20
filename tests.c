@@ -53,21 +53,36 @@ int main(void) {
   assert(area[1] == 50 && area[2] == 0 && score == 250);
   rank_area();
   assert(ranking[0] == 1 && ranking[5] == 2);
-  assert(outcome() == RUNNING);
-  // A trail cut can end a match with neutral ground remaining.
+  assert(!winner());
   for (int i = 3; i <= COUNT; i++)
     eliminate(i, 0);
-  assert(outcome() == LAST_SURVIVOR);
-  // A final cut with no neutral tiles awards the whole-map finish.
-  start_game(0, 1);
-  for (int i = 3; i <= COUNT; i++)
-    eliminate(i, 0);
-  for (int i = 0; i < N; i++)
-    if (!land[i])
-      own(i, 1);
-  trail[worms[1].p + 1] = 2;
+  assert(!winner());
+  eliminate(1, 0);
+  for (int k = 0; k < WAIT - 1; k++)
+    advance(dirs);
+  assert(!worms[1].alive && !worms[2].alive);
   advance(dirs);
-  assert(outcome() == FULL_MAP);
+  assert(survivors == COUNT && worms[1].level == 0 && worms[2].level == 1 &&
+         worms[2].color == 1);
+  int home = worms[2].p;
+  int d = home % W < W / 2 ? 0 : 2;
+  trail[neighbor(home, d)] = 3;
+  assert(steer(2) == d);
+  eliminate(2, 0);
+  respawn(2);
+  assert(worms[2].level == 2 && worms[3].level == 1);
+  for (int id = 1; id <= COUNT; id++) {
+    start_game(0, 42);
+    assert(!urgency());
+    for (int p = 0; area[id] < TARGET; p++)
+      if (!land[p]) {
+        assert(!winner());
+        own(p, id);
+        assert(urgency() ==
+               ((area[id] >= 384) + (area[id] >= 576) + (area[id] >= 691)));
+      }
+    assert(winner() == id);
+  }
   start_game(0, 1);
   worms[2].p = worms[1].p + 2;
   dirs[2] = 2;
@@ -81,7 +96,7 @@ int main(void) {
   start_game(0, 1);
   trail[worms[2].p - 1] = 1;
   advance(dirs);
-  assert(outcome() == LOST && area[2] == 50 && score == 0);
+  assert(!worms[1].alive && area[2] == 50 && score == 0);
   start_game(0, 1);
   worms[2].p = 2;
   worms[1].p = 0;
@@ -90,7 +105,7 @@ int main(void) {
   int rounds = 0;
   for (int game = 0; game < 100; game++) {
     start_game(0, game);
-    for (int step = 0; step < 800 && survivors > 1; step++) {
+    for (int step = 0; step < 1800 && !winner(); step++) {
       for (int i = 1; i <= COUNT; i++)
         if (worms[i].alive)
           dirs[i] = steer(i);
@@ -118,8 +133,8 @@ int main(void) {
           assert(area[ranking[i - 1]] >= area[ranking[i]]);
       }
     }
-    rounds += survivors <= 1;
+    rounds += winner() != 0;
   }
-  printf("%d/100 simulated matches finished in 800 turns\n", rounds);
+  printf("%d/100 simulated matches finished in 1800 turns\n", rounds);
   assert(rounds >= 90);
 }

@@ -98,7 +98,7 @@ static void tone(int pitch) {
   REG(0x68) = 0x8280;
   REG(0x6c) = 0x8000 | pitch;
 }
-static void music(void) {
+static void music(int intensity) {
   static const int song[] = {1798, 0,    1881, 1923, 0,    1881, 1798, 0,
                              1714, 1798, 0,    1881, 1943, 0,    1923, 0,
                              1750, 1837, 0,    1881, 1923, 0,    1943, 1923,
@@ -106,15 +106,21 @@ static void music(void) {
   static const int bass[] = {1046, 1547, 1046, 1380, 710,  1379, 710,  1155,
                              856,  1452, 856,  1253, 1155, 1602, 1380, 1547};
   if (!muted) {
-    if ((state == TITLE || (beat % 4 == 2 && !flash)) && song[beat])
+    static const int chase[] = {1798, 1837, 1881, 1923, 1943, 1923, 1881, 1837,
+                                1750, 1812, 1860, 1899, 1930, 1899, 1860, 1812};
+    if (intensity && !flash &&
+        (intensity == 3 || (beat & 1) || (intensity == 2 && beat % 4 == 0)))
+      tone(chase[beat % 16]);
+    else if ((state == TITLE || (beat % 4 == 2 && !flash)) && song[beat])
       tone(song[beat]);
-    if (!(beat & 1)) {
+    if (!(beat & 1) || intensity >= 2) {
       REG(0x60) = 0;
-      REG(0x62) = 0x4240;
-      REG(0x64) = 0x8000 | bass[beat / 2];
-    } else {
-      REG(0x78) = 0x3100;
-      REG(0x7c) = 0x8023;
+      REG(0x62) = 0x4240 + intensity * 0x1000;
+      REG(0x64) = 0x8000 | bass[(beat / 2 + ((beat & 1) ? 1 : 0)) % 16];
+    }
+    if ((beat & 1) || (intensity >= 2 && !(beat % 4))) {
+      REG(0x78) = 0x3100 + intensity * 0x1000;
+      REG(0x7c) = (beat & 1) ? 0x8023 : 0x8052;
     }
   }
   beat = (beat + 1) % 32;
@@ -165,10 +171,10 @@ static void draw(void) {
   } else if (state == HELP) {
     centered(17, "HOW TO PLAY", 7);
     const char *lines[] = {
-        "D-PAD STEERS YOUR WORM",     "LOOP BACK TO CLAIM LAND",
-        "10 POINTS PER NEW TILE",     "CUT TRAILS TO TAKE ALL LAND",
-        "DODGE WALLS AND YOUR TRAIL", "DEFEND HOME IN HEAD CLASHES",
-        "FILL THE MAP OR SURVIVE",    "AS THE LAST WORM"};
+        "D-PAD STEERS YOUR WORM",       "LOOP BACK TO CLAIM LAND",
+        "10 POINTS PER NEW TILE",       "CUT TRAILS TO TAKE ALL LAND",
+        "DODGE WALLS AND YOUR TRAIL",   "DEFEND HOME IN HEAD CLASHES",
+        "RESPAWN IN 5S  AI GETS WISER", "FIRST TO 768 TILES WINS"};
     for (int i = 0; i < 8; i++)
       centered(34 + i * 12, lines[i], i % 2 ? 6 : 8);
     centered(136, "B  BACK", 7);
@@ -207,10 +213,11 @@ void play(void) {
     int k = pending;
     pending = 0;
     uint16_t now = REG(0x100);
-    if ((uint16_t)(now - note) > 2700) {
+    int intensity = state == PLAY ? urgency() : 0;
+    if ((uint16_t)(now - note) > 2700 - 350 * intensity) {
       note = now;
       if (state == PLAY || state == TITLE)
-        music();
+        music(intensity);
       if (delay) {
         tone(delay == 2 ? 1881 : 1985);
         delay--;
@@ -277,7 +284,12 @@ void play(void) {
       if (phase == 8) {
         phase = 0;
         int prev = score, count = survivors;
+        int absent = !worms[1].alive;
         advance(heading);
+        if (absent && worms[1].alive) {
+          dir = heading[1] = worms[1].p % W < W / 2 ? 0 : 2;
+          tone(1923);
+        }
         changed = 1;
         if (score > 9999999)
           score = 9999999;
@@ -297,14 +309,13 @@ void play(void) {
           REG(0x78) = 0xa300;
           REG(0x7c) = 0x8053;
         }
-        if (outcome() != RUNNING) {
+        if (winner()) {
           dirty = 1;
           hide_result = 0;
-          if (worms[1].alive)
-            arena_frame();
+          arena_frame();
           state = OVER;
           delay = 0;
-          tone(worms[1].alive ? 1943 : 950);
+          tone(winner() == 1 ? 1943 : 950);
         }
       }
     }

@@ -2,7 +2,7 @@
 import ctypes as c
 import os
 from pathlib import Path
-from PIL import Image
+from PIL import Image, ImageChops
 
 core = c.CDLL(os.getenv('MGBA_CORE', '.tools/mgba_libretro.dylib'))
 callbacks = []
@@ -76,7 +76,7 @@ previous=None
 duplicates=[]
 for j in range(224):
     run([7,5,6,4][min(j//48,3)],1)
-    pixels=screen.crop((0,16,240,160)).tobytes()
+    pixels=screen.crop((0,24,240,160)).tobytes()
     if pixels==previous:
         duplicates.append(j)
     previous=pixels
@@ -96,24 +96,38 @@ run(n=50)
 assert screen.tobytes()==paused
 tap(3)
 run(n=265)
+capture('respawn')
+# The first wall collision must allow play to continue. Let the field race
+# until a winner freezes the final frame.
+countdown=screen.tobytes()
+run(n=150)
+assert screen.tobytes()!=countdown
+last=None
+for i in range(600):
+    run(n=30)
+    if last==screen.tobytes():
+        break
+    last=screen.tobytes()
+else:
+    raise AssertionError('No match winner after 18000 frames')
 capture('result')
+saved=memory()[:9]
 frozen=screen.copy()
 run(n=60)
 assert screen.tobytes()==frozen.tobytes()
 tap(2)
-from PIL import ImageChops
 bounds=ImageChops.difference(screen,frozen).getbbox()
 assert bounds and bounds[2]-bounds[0]<=144 and bounds[3]-bounds[1]<=16
 tap(2)
 assert screen.tobytes()==frozen.tobytes()
 tap(8)
-assert screen.crop((0,16,240,160)).tobytes()==Image.open('screenshots/native/ready.png').crop((0,16,240,160)).tobytes()
+assert screen.crop((0,24,240,160)).tobytes()==Image.open('screenshots/native/ready.png').crop((0,24,240,160)).tobytes()
 core.retro_reset()
 run(n=75)
 assert memory()[:9]==saved
 def digits(image,x,y,width):
     return bytes(r>220 and g>220 and b>220 for r,g,b in image.crop((x,y,x+width,y+7)).get_flattened_data())
 width=8*len(str(int.from_bytes(saved[1:5],"little")))
-assert digits(screen,168-width,133,width)==digits(frozen,192-width,0,width)
+assert digits(screen,168-width,133,width)==digits(frozen,176-width,0,width)
 core.retro_unload_game()
 core.retro_deinit()

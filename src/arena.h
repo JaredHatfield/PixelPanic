@@ -1,5 +1,5 @@
 // Mode 0 uses two text backgrounds and 8-bit, 1D-mapped OBJ tiles.
-// The arena scrolls under a fixed two-row HUD. Bitmap menus reuse VRAM.
+// The arena scrolls under a fixed three-row HUD. Bitmap menus reuse VRAM.
 static uint16_t map[4096] __attribute__((aligned(4)));
 static uint16_t hud[1024] __attribute__((aligned(4)));
 static uint16_t objects[512] __attribute__((aligned(4)));
@@ -41,17 +41,32 @@ static void value(int start, int n, int digits, int base) {
 }
 static void scoreboard(void) {
   rank_area();
-  for (int i = 0; i < 64; i++)
+  for (int i = 0; i < 96; i++)
     hud[i] = 32;
   textrow(0, "PTS");
-  value(4, score, 7, 48);
-  textrow(12, "BEST");
-  value(17, best, 7, 48);
-  textrow(25, "AREA>");
+  value(3, score, 7, 48);
+  textrow(11, "BEST");
+  value(15, best, 7, 48);
+  textrow(23, "GOAL");
+  value(27, TARGET, 3, 128);
   for (int i = 0; i < COUNT; i++) {
     int id = ranking[i], x = 32 + 5 * i;
-    if (!worms[id].alive)
+    int progress =
+        area[id] >= TARGET ? 40 : (area[id] * 39 + TARGET - 1) / TARGET;
+    for (int j = 0; j < 5; j++) {
+      int fill = progress - 8 * j;
+      hud[x + 32 + j] = 320 + worms[id].color * 9 +
+                        (fill < 0   ? 0
+                         : fill > 8 ? 8
+                                    : fill);
+    }
+    if (!worms[id].alive) {
+      hud[x] = 20 + worms[id].color;
+      textrow(x + 1, "-");
+      value(x + 2, (worms[id].cooldown * 8 + 59) / 60, 1, 48);
+      textrow(x + 3, "S");
       continue;
+    }
     hud[x] = 20 + worms[id].color;
     int n = area[id];
     value(x + 1, n,
@@ -61,7 +76,10 @@ static void scoreboard(void) {
                      : 1,
           id == 1 ? 128 : 48);
   }
-  if (ready)
+  if (!worms[1].alive && !winner()) {
+    textrow(15 * 32 + 7, " RETURN IN  S   ");
+    value(15 * 32 + 18, (worms[1].cooldown * 8 + 59) / 60, 1, 128);
+  } else if (ready)
     textrow(15 * 32 + 7, " D-PAD TO START ");
   else
     for (int i = 0; i < 32; i++)
@@ -116,18 +134,19 @@ static void arena_frame(void) {
   }
   int x[7], y[7];
   for (int i = 1; i <= COUNT; i++) {
-    x[i] = worms[i].p % W * 8 + phase * dx(heading[i]);
-    y[i] = worms[i].p / W * 8 + phase * dy(heading[i]);
+    x[i] = worms[i].p % W * 8 + (worms[i].alive ? phase : 0) * dx(heading[i]);
+    y[i] = worms[i].p / W * 8 + (worms[i].alive ? phase : 0) * dy(heading[i]);
   }
   int ox = clamp(x[1] - 116, -2, W * 8 - 238),
-      oy = clamp(y[1] - 68, -2, H * 8 - 142);
+      oy = clamp(y[1] - 64, -2, H * 8 - 134);
   count = 0;
-  sprite(x[1] - ox, y[1] + 8 - oy, 49);
+  if (worms[1].alive)
+    sprite(x[1] - ox, y[1] + 16 - oy, 49);
   for (int i = 1; i <= COUNT; i++)
     if (worms[i].alive) {
-      int a = x[i] - ox, b = y[i] + 16 - oy, tile = 7 * worms[i].color;
-      if (a <= -8 || a >= 240 || b <= 8 || b >= 160)
-        sprite(clamp(a, 1, 231), clamp(b, 17, 151), tile + 5);
+      int a = x[i] - ox, b = y[i] + 24 - oy, tile = 7 * worms[i].color;
+      if (a <= -8 || a >= 240 || b <= 16 || b >= 160)
+        sprite(clamp(a, 1, 231), clamp(b, 25, 151), tile + 5);
       else
         sprite(a, b, tile + heading[i]);
     }
@@ -138,8 +157,8 @@ static void arena_frame(void) {
         if (land[p] != i || trail[p])
           continue;
         int a = p % W * 8 - ox + (q % W - p % W) * phase,
-            b = p / W * 8 + 16 - oy + (q / W - p / W) * phase;
-        if (a > -8 && a < 240 && b > 8 && b < 160)
+            b = p / W * 8 + 24 - oy + (q / W - p / W) * phase;
+        if (a > -8 && a < 240 && b > 16 && b < 160)
           sprite(a, b, 7 * worms[i].color + 4 + j);
       }
     }
@@ -147,7 +166,7 @@ static void arena_frame(void) {
     objects[j] = 512;
   vblank();
   REG(0x10) = ox + 8;
-  REG(0x12) = oy - 8;
+  REG(0x12) = oy - 16;
   upload(objects, 0x07000000, 256);
   if (changed) {
     upload(map, 0x0600c000, sizeof map);
@@ -157,16 +176,14 @@ static void arena_frame(void) {
   REG(0) = 0x1340;
 }
 
-// Losses preserve the last visible instant before elimination clears the trail.
-// Wins show the newly acquired land. Only the HUD is touched after freezing.
+// Freeze the winning board, including the final transfer and area totals.
 static int hide_result;
 static void result_banner(void) {
-  static const char *const causes[] = {
-      "HEAD CLASH!", "WALL CRASH!", "SELF CUT!", "TRAIL CUT!", "HOME TAKEN!"};
-  int win = outcome();
-  const char *title = win == LOST       ? causes[loss]
-                      : win == FULL_MAP ? "MAP CONQUERED!"
-                                        : "LAST WORM WINS!";
+  int win = winner();
+  static const char *const titles[] = {
+      "RED WINS!",  "ORANGE WINS!", "YELLOW WINS!", "GREEN WINS!",
+      "BLUE WINS!", "INDIGO WINS!", "VIOLET WINS!"};
+  const char *title = win == 1 ? "YOU WIN!" : titles[worms[win].color];
   int row = worms[1].p / W >= H / 2 ? 3 : 17;
   int start = row * 32 + 6;
   for (int i = 0; i < 18; i++)
@@ -176,7 +193,7 @@ static void result_banner(void) {
     while (title[len])
       len++;
     for (int i = 0; i < len; i++)
-      hud[start + (18 - len) / 2 + i] = title[i] + (win == LOST ? 128 : 224);
+      hud[start + (18 - len) / 2 + i] = title[i] + (win != 1 ? 128 : 224);
     textrow(start + 33, "A RETRY  B TITLE");
   }
   vblank();

@@ -1,6 +1,6 @@
 # PixelPanic
 
-Six worms. Seven colors. One survivor. An arcade territory game for Game Boy Advance.
+Six worms. Seven colors. First to half the map wins. An arcade territory game for Game Boy Advance.
 
 ![Title screen](screenshots/native/01_title.png) ![Capturing land](screenshots/native/claim.png)
 
@@ -9,9 +9,12 @@ Press **A** to play, choose your color with Left or Right, then press **A** agai
 - Leave home and return to claim the trail and everything it encloses. Each newly claimed tile earns 10 points, including stolen tiles. Lost land costs no points. Your best score saves immediately to SRAM.
 - Cut an exposed trail to eliminate its owner. A surviving killer inherits every tile the defeated worm owned and earns 10 points per tile. Wall crashes, self-cuts and mutual eliminations leave neutral ground. Avoid your own trail and the pink arena walls. In a head-on contest for a tile, its owner survives. On neutral ground both worms fall.
 - A cut divides territory along tile edges. Only the section under the worm survives. While away, its last home tile anchors the trail. Losing that tile eliminates the worm.
-- The white pointer marks you. Edge markers show opponents beyond the camera. The leaderboard ranks living worms by current area from left to right. Your tile count is gold. Win by owning all 1,536 tiles or by being the last worm alive. Full coverage takes priority if both happen together.
+- The white pointer marks you. Edge markers show opponents beyond the camera. The leaderboard ranks living worms by current area from left to right. Your tile count is gold. Each color has a bar showing progress toward **768 of 1,536 tiles**. Whoever reaches that target first wins, even if other worms are waiting to respawn.
+- All worms return after about five seconds of active play. Your score stays with you. You restart moving toward the middle of the board. The timer next to a color shows seconds until it returns.
+- Returning opponents search more routes, estimate the territory inside loops and hunt exposed trails from any rival. Experienced worms favor larger targets and duck back home when threatened. Each color builds experience independently until the next match.
+- The music speeds up and adds melody, bass and percussion as the leader passes 50%, 75% and 90% of the goal.
 
-**Start** pauses and shows the full arena. While paused, press **A** to toggle audio or **B** to quit. **Select** opens help from pause or the title. After a loss the arena freezes just before the fatal move. A win shows the territory you ended with. Press **Select** to hide or restore the result banner, **A** to retry or **B** for the title.
+**Start** pauses and shows the full arena. While paused, press **A** to toggle audio or **B** to quit. **Select** opens help from pause or the title. The arena freezes when the winning territory is awarded. Press **Select** to hide or restore the result banner, **A** to retry or **B** for the title.
 
 The arena uses hardware tile scrolling and sprites. Movement advances one pixel per refresh, with collisions and turns resolved on an eight-pixel grid. Menus use Mode 4.
 
