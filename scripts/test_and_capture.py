@@ -97,11 +97,23 @@ assert screen.tobytes()==paused
 tap(3)
 run(n=265)
 capture('result')
+frozen=screen.copy()
+run(n=60)
+assert screen.tobytes()==frozen.tobytes()
+tap(2)
+from PIL import ImageChops
+bounds=ImageChops.difference(screen,frozen).getbbox()
+assert bounds and bounds[2]-bounds[0]<=144 and bounds[3]-bounds[1]<=16
+tap(2)
+assert screen.tobytes()==frozen.tobytes()
+tap(8)
+assert screen.crop((0,16,240,160)).tobytes()==Image.open('screenshots/native/ready.png').crop((0,16,240,160)).tobytes()
 core.retro_reset()
 run(n=75)
 assert memory()[:9]==saved
-def digits(image,x,y):
-    return bytes(r>220 and g>220 and b>220 for r,g,b in image.crop((x,y,x+56,y+7)).get_flattened_data())
-assert digits(screen,112,133)==digits(Image.open("screenshots/native/result.png"),124,58)
+def digits(image,x,y,width):
+    return bytes(r>220 and g>220 and b>220 for r,g,b in image.crop((x,y,x+width,y+7)).get_flattened_data())
+width=8*len(str(int.from_bytes(saved[1:5],"little")))
+assert digits(screen,168-width,133,width)==digits(frozen,192-width,0,width)
 core.retro_unload_game()
 core.retro_deinit()

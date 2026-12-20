@@ -7,6 +7,8 @@ typedef struct {
 static Worm worms[COUNT + 1];
 static uint8_t land[N], trail[N];
 static int score, survivors;
+enum { CLASH, WALL, SELF_CUT, TRAIL_CUT, HOME_TAKEN };
+static int loss;
 static int area[COUNT + 1], ranking[COUNT], changed;
 static unsigned seed;
 static uint16_t edits[N];
@@ -174,6 +176,8 @@ static void claim(int id) {
   for (int i = 1; i <= COUNT; i++)
     if ((affected & (1 << i)) && worms[i].alive) {
       if (land[worms[i].anchor] != i) {
+        if (i == 1)
+          loss = HOME_TAKEN;
         eliminate(i, id);
         continue;
       }
@@ -228,6 +232,7 @@ static int steer(int id) {
   return 0;
 }
 static void advance(int dirs[]) {
+  loss = CLASH;
   int next[7], killer[7] = {0}, dead[7] = {0}, close[7] = {0};
   for (int i = 1; i <= COUNT; i++)
     if (worms[i].alive) {
@@ -235,10 +240,14 @@ static void advance(int dirs[]) {
       w->d = dirs[i];
       int p = next[i] = neighbor(w->p, w->d);
       if (p < 0) {
+        if (i == 1)
+          loss = WALL;
         dead[i] = 1;
         continue;
       }
       if (trail[p]) {
+        if (trail[p] == 1)
+          loss = i == 1 ? SELF_CUT : TRAIL_CUT;
         dead[trail[p]] = 1;
         if (trail[p] != i)
           killer[trail[p]] = i;

@@ -186,18 +186,6 @@ static void draw(void) {
     centered(140,
              muted ? "A SOUND OFF   SELECT HELP" : "A SOUND ON   SELECT HELP",
              8);
-  } else {
-    centered(24,
-             outcome() == FULL_MAP ? "MAP CONQUERED!"
-             : worms[1].alive      ? "LAST WORM STANDING!"
-                                   : "WORM DOWN!",
-             worms[1].alive ? 7 : 9);
-    label(52, 58, "SCORE", 6);
-    number(124, 58, score, 6);
-    label(52, 76, "BEST", 7);
-    number(124, 76, best, 7);
-    centered(111, "A  RETRY", 8);
-    centered(130, "B  TITLE", 6);
   }
 }
 void play(void) {
@@ -262,9 +250,12 @@ void play(void) {
                 ready = 0;
               }
             }
+      } else if (state == OVER && (k & 4)) {
+        hide_result ^= 1;
       } else if (k & 2)
         state = TITLE;
       else if (k & 9) {
+        loaded = 0;
         start_game(color, now);
         phase = 0;
         for (int i = 1; i <= COUNT; i++)
@@ -308,6 +299,9 @@ void play(void) {
         }
         if (outcome() != RUNNING) {
           dirty = 1;
+          hide_result = 0;
+          if (worms[1].alive)
+            arena_frame();
           state = OVER;
           delay = 0;
           tone(worms[1].alive ? 1943 : 950);
@@ -316,6 +310,10 @@ void play(void) {
     }
     if (state == PLAY) {
       arena_frame();
+      dirty = 0;
+    } else if (state == OVER) {
+      if (dirty)
+        result_banner();
       dirty = 0;
     } else if (dirty) {
       if (loaded) {

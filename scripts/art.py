@@ -60,7 +60,7 @@ for x in [215,226]:
 box((218,y+4,226,y+7),0);box((220,y+6,224,y+7),9)
 array('title_art',im.tobytes())
 # Mode 0 tiles. Index zero is transparent, 44 is opaque ink.
-bg = bytearray(160 * 64)
+bg = bytearray(320 * 64)
 obj = bytearray()
 def put(index):
     bg[index*64:index*64+64]=im.tobytes()
@@ -128,5 +128,10 @@ for i in range(10):
     im=Image.frombytes('P',(8,8),bytes(bg[(48+i)*64:(49+i)*64]))
     put(128+i)
     bg[(128+i)*64:(129+i)*64]=im.tobytes().replace(bytes([6]),bytes([7]))
+for index in range(32,91):
+    tile=bg[index*64:(index+1)*64]
+    for offset,color in [(128,9),(224,7)]:
+        pos=(index+offset)*64
+        bg[pos:pos+64]=bytes(color if pixel!=44 else 44 for pixel in tile)
 array('arena_tiles',bg)
 array('sprites',obj)

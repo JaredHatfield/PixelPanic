@@ -156,3 +156,29 @@ static void arena_frame(void) {
   }
   REG(0) = 0x1340;
 }
+
+// Losses preserve the last visible instant before elimination clears the trail.
+// Wins show the newly acquired land. Only the HUD is touched after freezing.
+static int hide_result;
+static void result_banner(void) {
+  static const char *const causes[] = {
+      "HEAD CLASH!", "WALL CRASH!", "SELF CUT!", "TRAIL CUT!", "HOME TAKEN!"};
+  int win = outcome();
+  const char *title = win == LOST       ? causes[loss]
+                      : win == FULL_MAP ? "MAP CONQUERED!"
+                                        : "LAST WORM WINS!";
+  int row = worms[1].p / W >= H / 2 ? 3 : 17;
+  int start = row * 32 + 6;
+  for (int i = 0; i < 18; i++)
+    hud[start + i] = hud[start + 32 + i] = hide_result ? 0 : 32;
+  if (!hide_result) {
+    int len = 0;
+    while (title[len])
+      len++;
+    for (int i = 0; i < len; i++)
+      hud[start + (18 - len) / 2 + i] = title[i] + (win == LOST ? 128 : 224);
+    textrow(start + 33, "A RETRY  B TITLE");
+  }
+  vblank();
+  upload(hud + 32 * row, 0x0600f000 + 64 * row, 128);
+}

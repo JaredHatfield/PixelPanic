@@ -11,7 +11,7 @@ Press **A** to play, choose your color with Left or Right, then press **A** agai
 - A cut divides territory along tile edges. Only the section under the worm survives. While away, its last home tile anchors the trail. Losing that tile eliminates the worm.
 - The white pointer marks you. Edge markers show opponents beyond the camera. The leaderboard ranks living worms by current area from left to right. Your tile count is gold. Win by owning all 1,536 tiles or by being the last worm alive. Full coverage takes priority if both happen together.
 
-**Start** pauses and shows the full arena. While paused, press **A** to toggle audio or **B** to quit. **Select** opens help from pause or the title. After a round, press **A** to retry or **B** for the title.
+**Start** pauses and shows the full arena. While paused, press **A** to toggle audio or **B** to quit. **Select** opens help from pause or the title. After a loss the arena freezes just before the fatal move. A win shows the territory you ended with. Press **Select** to hide or restore the result banner, **A** to retry or **B** for the title.
 
 The arena uses hardware tile scrolling and sprites. Movement advances one pixel per refresh, with collisions and turns resolved on an eight-pixel grid. Menus use Mode 4.
 
