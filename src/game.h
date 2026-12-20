@@ -5,9 +5,54 @@ typedef struct {
   uint8_t route[64];
 } Worm;
 static Worm worms[COUNT + 1];
-static uint8_t land[N], trail[N], seen[N];
+static uint8_t land[N], trail[N];
 static int score, survivors;
+static int area[COUNT + 1], ranking[COUNT], changed;
 static unsigned seed;
+static uint16_t edits[N];
+static int edit_count;
+static void touch(int p) {
+  if (edit_count < N)
+    edits[edit_count++] = p;
+}
+// Each row fits into one mask, so a flood step can expand a whole row at once.
+typedef uint64_t Row;
+#define ALL ((1ULL << W) - 1)
+static Row rows[COUNT + 1][H], seen[H];
+static Row bit(int p) { return 1ULL << (p % W); }
+
+static void own(int p, int id) {
+  if (land[p] == id)
+    return;
+  if (land[p]) {
+    area[land[p]]--;
+    rows[land[p]][p / W] &= ~bit(p);
+  }
+  if (id) {
+    area[id]++;
+    rows[id][p / W] |= bit(p);
+  }
+  land[p] = id;
+  touch(p);
+}
+static void rank_area(void) {
+  for (int i = 1; i <= COUNT; i++) {
+    int j = i - 1;
+    while (j && area[ranking[j - 1]] < area[i]) {
+      ranking[j] = ranking[j - 1];
+      j--;
+    }
+    ranking[j] = i;
+  }
+}
+enum { RUNNING, LOST, LAST_SURVIVOR, FULL_MAP };
+static int outcome(void) {
+  if (!worms[1].alive)
+    return LOST;
+  if (area[1] == N)
+    return FULL_MAP;
+  return survivors == 1 ? LAST_SURVIVOR : RUNNING;
+}
 static unsigned roll(void) {
   seed = seed * 1664525u + 1013904223u;
   return seed >> 16;
@@ -27,13 +72,16 @@ static int neighbor(int p, int d) {
 static void start_game(int color, unsigned random) {
   seed = random;
   survivors = COUNT;
-  score = 0;
+  score = edit_count = changed = 0;
   for (int p = 0; p < N; p++)
     land[p] = trail[p] = 0;
   static const int spawns[] = {15 * W + 22, 7 * W + 7,   5 * W + 26,
                                12 * W + 40, 25 * W + 33, 24 * W + 10};
   for (int i = 1; i <= COUNT; i++) {
     Worm *w = worms + i;
+    area[i] = 0;
+    for (int y = 0; y < H; y++)
+      rows[i][y] = 0;
     w->alive = 1;
     w->color = (color + i - 1) % 7;
     w->p = w->anchor = spawns[i - 1];
@@ -42,76 +90,99 @@ static void start_game(int color, unsigned random) {
     w->d = w->step = w->len = 0;
     for (int y = -2; y <= 2; y++)
       for (int x = -2; x <= 2; x++)
-        land[w->p + y * W + x] = i;
+        own(w->p + y * W + x, i);
   }
 }
-static int queue[N], tail;
-static void visit(int p, int id, int inside) {
-  if (p >= 0 && !seen[p] && ((land[p] == id) == inside)) {
-    seen[p] = 1;
-    queue[tail++] = p;
-  }
-}
+
 static void flood(int id, int inside) {
-  tail = 0;
-  for (int p = 0; p < N; p++)
-    seen[p] = 0;
-  if (inside)
-    visit(worms[id].anchor, id, 1);
-  else {
-    for (int x = 0; x < W; x++) {
-      visit(x, id, 0);
-      visit(N - W + x, id, 0);
-    }
-    for (int y = 0; y < N; y += W) {
-      visit(y, id, 0);
-      visit(y + W - 1, id, 0);
-    }
+  Row open[H];
+  for (int y = 0; y < H; y++) {
+    open[y] = inside ? rows[id][y] : ALL ^ rows[id][y];
+    seen[y] =
+        inside ? 0
+               : open[y] &
+                     ((y == 0 || y == H - 1) ? ALL : 1ULL | (1ULL << (W - 1)));
   }
-  for (int h = 0; h < tail; h++)
-    for (int d = 0; d < 4; d++)
-      visit(neighbor(queue[h], d), id, inside);
+  if (inside) {
+    int p = worms[id].anchor;
+    seen[p / W] = bit(p);
+  }
+  int again;
+  do {
+    again = 0;
+    for (int pass = 0; pass < 2; pass++) {
+      Row prev = 0;
+      for (int j = 0; j < H; j++) {
+        int y = pass ? H - 1 - j : j;
+        Row a = seen[y] | (prev & open[y]), old;
+        do {
+          old = a;
+          a |= ((a << 1) | (a >> 1)) & open[y];
+        } while (a != old);
+        if (a != seen[y]) {
+          again = 1;
+          seen[y] = a;
+        }
+        prev = a;
+      }
+    }
+  } while (again);
 }
-static void eliminate(int id) {
+static void eliminate(int id, int killer) {
   if (!id || !worms[id].alive)
     return;
+  if (killer == 1)
+    score += 10 * area[id];
   worms[id].alive = 0;
   survivors--;
   for (int p = 0; p < N; p++) {
     if (land[p] == id)
-      land[p] = 0;
-    if (trail[p] == id)
+      own(p, killer);
+    if (trail[p] == id) {
+      touch(p);
       trail[p] = 0;
+    }
   }
 }
 static void claim(int id) {
   int gain = 0, affected = 0;
   for (int p = 0; p < N; p++)
     if (trail[p] == id) {
-      affected |= 1 << land[p];
       trail[p] = 0;
-      land[p] = id;
+      if (land[p] == id) {
+        touch(p);
+        continue;
+      }
+      affected |= 1 << land[p];
+      own(p, id);
       gain++;
     }
   flood(id, 0);
-  for (int p = 0; p < N; p++)
-    if (!seen[p] && land[p] != id) {
-      affected |= 1 << land[p];
-      land[p] = id;
-      gain++;
-    }
+  for (int y = 0; y < H; y++) {
+    Row missing = ALL & ~(seen[y] | rows[id][y]);
+    if (!missing)
+      continue;
+    for (int p = y * W; p < (y + 1) * W; p++)
+      if (missing & bit(p)) {
+        affected |= 1 << land[p];
+        own(p, id);
+        gain++;
+      }
+  }
   if (id == 1)
     score += gain * 10;
   for (int i = 1; i <= COUNT; i++)
     if ((affected & (1 << i)) && worms[i].alive) {
       if (land[worms[i].anchor] != i) {
-        eliminate(i);
+        eliminate(i, id);
         continue;
       }
       flood(i, 1);
-      for (int p = 0; p < N; p++)
-        if (land[p] == i && !seen[p])
-          land[p] = 0;
+      for (int y = 0; y < H; y++)
+        if (rows[i][y] != seen[y])
+          for (int p = y * W; p < (y + 1) * W; p++)
+            if (land[p] == i && !(seen[y] & bit(p)))
+              own(p, 0);
     }
 }
 // Sample closed routes. Prefer fresh ground and vulnerable rival lines.
@@ -157,7 +228,7 @@ static int steer(int id) {
   return 0;
 }
 static void advance(int dirs[]) {
-  int next[7], dead[7] = {0}, close[7] = {0};
+  int next[7], killer[7] = {0}, dead[7] = {0}, close[7] = {0};
   for (int i = 1; i <= COUNT; i++)
     if (worms[i].alive) {
       Worm *w = worms + i;
@@ -167,10 +238,18 @@ static void advance(int dirs[]) {
         dead[i] = 1;
         continue;
       }
-      dead[trail[p]] = 1;
+      if (trail[p]) {
+        dead[trail[p]] = 1;
+        if (trail[p] != i)
+          killer[trail[p]] = i;
+      }
       for (int j = 1; j < i; j++)
         if (worms[j].alive &&
             (next[j] == p || (next[j] == w->p && worms[j].p == p))) {
+          if (land[p] == i)
+            killer[j] = i;
+          if (land[next[j]] == j)
+            killer[i] = j;
           if (land[p] != i)
             dead[i] = 1;
           if (land[next[j]] != j)
@@ -179,7 +258,7 @@ static void advance(int dirs[]) {
     }
   for (int i = 1; i <= COUNT; i++)
     if (dead[i])
-      eliminate(i);
+      eliminate(i, dead[killer[i]] ? 0 : killer[i]);
   for (int i = 1; i <= COUNT; i++)
     if (worms[i].alive) {
       Worm *w = worms + i;

@@ -10,6 +10,7 @@ for hue in 'ff3855 ff8522 ffe431 42ed75 229aff 7155ff e552fa'.split():
         colors.append(bytes(min(255,int(c*a+b)) for c in rgb).hex())
 def array(name,data,t='unsigned char'):
     print(f'static const {t} {name}[] __attribute__((aligned(4))) = {{'+','.join(map(str,data))+'};')
+colors.append(colors[0])
 array('palette',[sum((v>>3)<<(5*i) for i,v in enumerate(bytes.fromhex(c))) for c in colors],'unsigned short')
 def glyph(c):
     return FONT_GLYPHS.get(c,FONT_GLYPHS[' '])[:7]
@@ -58,19 +59,74 @@ for x in [215,226]:
     box((x,y-7,x+3,y-2),0)
 box((218,y+4,226,y+7),0);box((220,y+6,224,y+7),9)
 array('title_art',im.tobytes())
-tiles=[]
-for i in range(8):
-    im=Image.new('P',(12,12),1)
+# Mode 0 tiles. Index zero is transparent, 44 is opaque ink.
+bg = bytearray(160 * 64)
+obj = bytearray()
+def put(index):
+    bg[index*64:index*64+64]=im.tobytes()
+for k in range(4):
+    im=Image.new('P',(8,8),1)
     d=ImageDraw.Draw(im)
-    if i:
-        c=12+i*4
-        d.rectangle((0,0,11,11),c+1)
-        d.line((0,11,11,11),c)
-        d.line((0,0,11,0),c+2)
-        d.line((0,0,0,10),c+2)
-        d.rectangle((2,2,3,2),c+3)
-        d.point((9,9),c)
-    else:
-        d.line((0,0,11,0),2);d.line((0,0,0,11),2);d.point((0,0),3)
-    tiles.extend(im.tobytes())
-array('tiles',tiles)
+    d.line((0,0,7,0),2)
+    d.line((0,0,0,7),2)
+    d.point((0,0),3)
+    if k==1:d.point((3,5),4)
+    if k==2:d.point((6,2),3)
+    if k==3:
+        d.line((2,4,6,4),3)
+        d.line((4,2,4,6),3)
+        d.point((4,4),5)
+    put(1+k)
+for k in range(7):
+    c=16+k*4
+    im=Image.new('P',(8,8),c+1)
+    d=ImageDraw.Draw(im)
+    d.line((0,7,7,7),c)
+    d.line((0,7,0,0,7,0),c+2)
+    d.line((2,2,3,2),c+3)
+    put(5+k)
+    im=Image.new('P',(8,8),44)
+    d=ImageDraw.Draw(im)
+    d.rectangle((1,1,6,6),c+2)
+    d.line((2,2,4,2),c+3)
+    d.line((1,6,6,6),c+1)
+    put(12+k)
+    for direction in range(4):
+        im=Image.new('P',(8,8),44)
+        d=ImageDraw.Draw(im)
+        for x in (0,7):
+            for y in (0,7):d.point((x,y),0)
+        d.rectangle((1,1,6,6),c+2)
+        d.line((2,1,4,1),c+3)
+        d.line((3,6,4,6),44)
+        for x in (1,4):
+            d.rectangle((x,2,x+2,4),6)
+            d.point((x+1+(direction==0)-(direction==2),3+(direction==1)-(direction==3)),44)
+        obj.extend(im.tobytes())
+    put(20+k)
+    for r in (0,1,2):
+        im=Image.new('P',(8,8))
+        d=ImageDraw.Draw(im)
+        d.rectangle((r,r,7-r,7-r),44)
+        d.rectangle((r+1,r+1,6-r,6-r),c+2)
+        d.point((r+1,r+1),c+3)
+        obj.extend(im.tobytes())
+im=Image.new('P',(8,8),9)
+ImageDraw.Draw(im).line((0,7,7,0),12,3)
+put(19)
+im=Image.new('P',(8,8))
+d=ImageDraw.Draw(im)
+for i in range(4):d.line((i,i+3,7-i,i+3),6)
+obj.extend(im.tobytes())
+for index in range(32,128):
+    im=Image.new('P',(8,8),44)
+    for y,row in enumerate(glyph(chr(index))):
+        for x,p in enumerate(row):
+            if p!='.':im.putpixel((x,y),6 if index<65 else 8)
+    put(index)
+for i in range(10):
+    im=Image.frombytes('P',(8,8),bytes(bg[(48+i)*64:(49+i)*64]))
+    put(128+i)
+    bg[(128+i)*64:(129+i)*64]=im.tobytes().replace(bytes([6]),bytes([7]))
+array('arena_tiles',bg)
+array('sprites',obj)

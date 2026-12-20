@@ -70,12 +70,20 @@ tap(7)
 capture('02_picker')
 tap(8)
 capture('ready')
-run(7,49)
-run(5,40)
-capture('03_gameplay_midgame')
-run(6,49)
-run(4,42)
-run(n=16)
+# Measure the moving playfield, excluding HUD changes, through three
+# corners, a completed capture and continued scrolling.
+previous=None
+duplicates=[]
+for j in range(224):
+    run([7,5,6,4][min(j//48,3)],1)
+    pixels=screen.crop((0,16,240,160)).tobytes()
+    if pixels==previous:
+        duplicates.append(j)
+    previous=pixels
+    if j==95:
+        capture('03_gameplay_midgame')
+print(f"Repeated gameplay frames: {duplicates}")
+assert len(duplicates)<=2
 capture('claim')
 print(memory()[:9],len(audio))
 tap(3)
@@ -94,6 +102,6 @@ run(n=75)
 assert memory()[:9]==saved
 def digits(image,x,y):
     return bytes(r>220 and g>220 and b>220 for r,g,b in image.crop((x,y,x+56,y+7)).get_flattened_data())
-assert digits(screen,112,133)==digits(Image.open("screenshots/native/claim.png"),121,4)
+assert digits(screen,112,133)==digits(Image.open("screenshots/native/result.png"),124,58)
 core.retro_unload_game()
 core.retro_deinit()

@@ -7,11 +7,13 @@ Six worms. Seven colors. One survivor. An arcade territory game for Game Boy Adv
 Press **A** to play, choose your color with Left or Right, then press **A** again. The first direction starts the round. Your worm keeps moving. Turn with the D-pad. Direct reversals are ignored.
 
 - Leave home and return to claim the trail and everything it encloses. Each newly claimed tile earns 10 points, including stolen tiles. Lost land costs no points. Your best score saves immediately to SRAM.
-- Cross an exposed trail to eliminate its owner. Avoid your own trail and the pink arena walls. In a head-on contest for a tile, its owner survives. On neutral ground both worms fall.
+- Cut an exposed trail to eliminate its owner. A surviving killer inherits every tile the defeated worm owned and earns 10 points per tile. Wall crashes, self-cuts and mutual eliminations leave neutral ground. Avoid your own trail and the pink arena walls. In a head-on contest for a tile, its owner survives. On neutral ground both worms fall.
 - A cut divides territory along tile edges. Only the section under the worm survives. While away, its last home tile anchors the trail. Losing that tile eliminates the worm.
-- The white pointer marks you. Edge markers show opponents beyond the camera. The top bar tracks the remaining colors. Eliminate all five rivals to win.
+- The white pointer marks you. Edge markers show opponents beyond the camera. The leaderboard ranks living worms by current area from left to right. Your tile count is gold. Win by owning all 1,536 tiles or by being the last worm alive. Full coverage takes priority if both happen together.
 
 **Start** pauses and shows the full arena. While paused, press **A** to toggle audio or **B** to quit. **Select** opens help from pause or the title. After a round, press **A** to retry or **B** for the title.
+
+The arena uses hardware tile scrolling and sprites. Movement advances one pixel per refresh, with collisions and turns resolved on an eight-pixel grid. Menus use Mode 4.
 
 ## Development
 
