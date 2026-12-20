@@ -60,3 +60,40 @@ def capture(name):
 core.retro_get_memory_data.restype = ptr
 def memory():
     return c.string_at(core.retro_get_memory_data(0),8192)
+run(n=75)
+capture('01_title')
+tap(2)
+capture('guide')
+tap(0)
+tap(8)
+tap(7)
+capture('02_picker')
+tap(8)
+capture('ready')
+run(7,49)
+run(5,40)
+capture('03_gameplay_midgame')
+run(6,49)
+run(4,42)
+run(n=16)
+capture('claim')
+print(memory()[:9],len(audio))
+tap(3)
+capture('pause')
+assert len(audio)>10
+saved=memory()[:9]
+assert saved[0]==0xa7 and int.from_bytes(saved[1:5],'little')>0
+paused=screen.tobytes()
+run(n=50)
+assert screen.tobytes()==paused
+tap(3)
+run(n=265)
+capture('result')
+core.retro_reset()
+run(n=75)
+assert memory()[:9]==saved
+def digits(image,x,y):
+    return bytes(r>220 and g>220 and b>220 for r,g,b in image.crop((x,y,x+56,y+7)).get_flattened_data())
+assert digits(screen,112,133)==digits(Image.open("screenshots/native/claim.png"),121,4)
+core.retro_unload_game()
+core.retro_deinit()
